@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>VBT Bar</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#141b24; --panel2:#1c2630; --line:#26323f;
+    --txt:#e8eef4; --dim:#8aa0b3; --accent:#27e0a0; --accent2:#3aa0ff;
+    --warn:#ffb454; --bad:#ff5a6a; --good:#27e0a0;
+    --radius:16px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  body{padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
+  header{position:sticky;top:0;z-index:20;background:rgba(11,15,20,.85);
+    backdrop-filter:blur(12px);border-bottom:1px solid var(--line);
+    padding:12px 16px;display:flex;align-items:center;gap:12px}
+  header h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.2px;flex:1}
+  header h1 small{display:block;font-weight:500;color:var(--dim);font-size:11px;letter-spacing:.5px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 0 rgba(0,0,0,0)}
+  .dot.on{background:var(--good);box-shadow:0 0 10px var(--good)}
+  button{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);
+    border-radius:12px;padding:10px 14px;font-weight:600;cursor:pointer;transition:.12s}
+  button:active{transform:scale(.97)}
+  button.primary{background:var(--accent);color:#06231a;border-color:transparent}
+  button.ghost{background:transparent}
+  main{padding:16px;max-width:680px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .card h2{margin:0 0 12px;font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--dim)}
+  .row{display:flex;gap:10px;align-items:center}
+  .row.wrap{flex-wrap:wrap}
+  label{font-size:12px;color:var(--dim);display:block;margin-bottom:6px}
+  select,input{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);
+    border-radius:12px;padding:11px 12px;width:100%}
+  .field{flex:1;min-width:0}
+  .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .stat{background:var(--panel2);border-radius:14px;padding:12px;text-align:center}
+  .stat .v{font-size:24px;font-weight:800;line-height:1}
+  .stat .v small{font-size:12px;font-weight:600;color:var(--dim)}
+  .stat .k{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--dim);margin-top:6px}
+  .big{font-size:54px;font-weight:800;line-height:1;letter-spacing:-1px}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:right;padding:7px 6px;font-size:13px;border-bottom:1px solid var(--line)}
+  th{color:var(--dim);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.6px}
+  th:first-child,td:first-child{text-align:left}
+  .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700}
+  .muted{color:var(--dim)}
+  .hint{font-size:12px;color:var(--dim);line-height:1.5}
+  canvas{width:100%;display:block;border-radius:12px;background:var(--panel2)}
+  nav{position:fixed;bottom:0;left:0;right:0;z-index:20;display:flex;
+    background:rgba(11,15,20,.9);backdrop-filter:blur(12px);border-top:1px solid var(--line);
+    padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+  nav button{flex:1;background:transparent;border:none;color:var(--dim);font-size:11px;
+    font-weight:600;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px}
+  nav button .ico{font-size:18px}
+  nav button.active{color:var(--accent)}
+  .tab{display:none;flex-direction:column;gap:16px}
+  .tab.active{display:flex}
+  .e1rm{display:flex;align-items:baseline;gap:8px}
+  .e1rm .n{font-size:40px;font-weight:800}
+  .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);
+    background:var(--accent);color:#06231a;padding:10px 18px;border-radius:999px;
+    font-weight:700;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:30}
+  .toast.show{opacity:1}
+  .empty{text-align:center;color:var(--dim);padding:24px 8px;font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>VBT Bar <small id="status">Not connected</small></h1>
+  <button id="btnConn" class="primary">Connect</button>
+</header>
+
+<main>
+  <!-- ───────── TRAIN ───────── -->
+  <section class="tab active" id="tab-train">
+    <div class="card">
+      <h2>Set context</h2>
+      <div class="row wrap">
+        <div class="field">
+          <label>Exercise</label>
+          <select id="exercise"></select>
+        </div>
+        <div class="field" style="max-width:120px">
+          <label>Working load</label>
+          <input id="load" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0">
+        </div>
+        <div class="field" style="max-width:80px">
+          <label>Unit</label>
+          <select id="unit"><option>kg</option><option>lb</option></select>
+        </div>
+      </div>
+      <p class="hint" style="margin:10px 0 0">Set the bar load before each set — completed sets are
+        logged against it to build your load–velocity profile.</p>
+    </div>
+
+    <div class="card">
+      <h2>Live</h2>
+      <div class="stat-grid">
+        <div class="stat"><div class="v" id="lvMean">–</div><div class="k">Mean m/s</div></div>
+        <div class="stat"><div class="v" id="lvPeak">–</div><div class="k">Peak m/s</div></div>
+        <div class="stat"><div class="v" id="lvLoss">–</div><div class="k">Vel loss</div></div>
+      </div>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <div><span class="big" id="lvReps">0</span> <span class="muted">reps</span></div>
+        <button class="ghost" id="btnClear">Clear set</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>This set</h2>
+      <table id="repTable">
+        <thead><tr><th>#</th><th>Mean</th><th>Peak</th><th>ROM</th><th>Conc</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="empty" id="repEmpty">No reps yet — start lifting.</div>
+    </div>
+  </section>
+
+  <!-- ───────── PROFILE ───────── -->
+  <section class="tab" id="tab-profile">
+    <div class="card">
+      <h2>Load–velocity profile</h2>
+      <div class="row wrap" style="margin-bottom:12px">
+        <div class="field"><label>Exercise</label><select id="pExercise"></select></div>
+        <div class="field" style="max-width:130px">
+          <label>Min vel thresh (m/s)</label>
+          <input id="mvt" type="number" inputmode="decimal" step="0.01" min="0.05" max="0.6">
+        </div>
+      </div>
+      <canvas id="chart" width="640" height="360"></canvas>
+      <p class="hint" id="lvpHint" style="margin-top:10px"></p>
+    </div>
+
+    <div class="card">
+      <h2>Estimated 1RM</h2>
+      <div class="e1rm"><span class="n" id="e1rm">–</span><span class="muted" id="e1rmUnit"></span></div>
+      <p class="hint" id="e1rmHint" style="margin-top:8px"></p>
+    </div>
+
+    <div class="card">
+      <h2>Load for target velocity</h2>
+      <div class="row wrap">
+        <div class="field" style="max-width:160px">
+          <label>Target mean velocity</label>
+          <input id="targetVel" type="number" inputmode="decimal" step="0.01" value="0.50">
+        </div>
+        <div class="field">
+          <label>Suggested load</label>
+          <div style="font-size:26px;font-weight:800;padding-top:4px" id="targetLoad">–</div>
+        </div>
+      </div>
+      <p class="hint" style="margin-top:8px">Pick a velocity zone (≈ strength 0.3–0.5, power 0.5–0.75,
+        speed &gt;0.8 m/s) and it back-solves today's load from your profile.</p>
+    </div>
+  </section>
+
+  <!-- ───────── HISTORY ───────── -->
+  <section class="tab" id="tab-history">
+    <div class="card">
+      <h2>Set history</h2>
+      <div id="historyList"></div>
+      <div class="empty" id="histEmpty">No sets logged yet.</div>
+      <div class="row" style="margin-top:12px;gap:8px">
+        <button class="ghost" id="btnExport">Export CSV</button>
+        <button class="ghost" id="btnWipe" style="color:var(--bad)">Erase all</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button class="active" data-tab="train"><span class="ico">🏋️</span>Train</button>
+  <button data-tab="profile"><span class="ico">📈</span>Profile</button>
+  <button data-tab="history"><span class="ico">🗂️</span>History</button>
+</nav>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
+const CHAR_UUID    = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
+
+// Default minimal-velocity thresholds (m/s) used to extrapolate 1RM.
+const DEFAULT_EX = {
+  'Squat':    {mvt:0.30},
+  'Bench':    {mvt:0.17},
+  'Deadlift': {mvt:0.15},
+  'OHP':      {mvt:0.19},
+  'Row':      {mvt:0.25},
+  'Custom':   {mvt:0.30},
+};
+
+// ── State / storage ──────────────────────────────────────────────────────
+const store = {
+  data: load(),
+  get ex(){ return $('#exercise').value; },
+};
+function load(){
+  try { return JSON.parse(localStorage.getItem('vbt_data')) || seed(); }
+  catch(e){ return seed(); }
+}
+function seed(){
+  const d = {exercises:{}, sets:[]};
+  for(const k in DEFAULT_EX) d.exercises[k] = {mvt:DEFAULT_EX[k].mvt};
+  return d;
+}
+function save(){ localStorage.setItem('vbt_data', JSON.stringify(store.data)); }
+function $(s){ return document.querySelector(s); }
+function $$(s){ return document.querySelectorAll(s); }
+
+// Live set buffer
+let live = {reps:[], bestMean:0, load:0, unit:'kg', exercise:'Squat'};
+
+// ── BLE ──────────────────────────────────────────────────────────────────
+let device, char;
+async function connect(){
+  if(!navigator.bluetooth){
+    toast('Web Bluetooth not supported on this browser');
+    alert('This browser has no Web Bluetooth.\n\nUse Chrome/Edge on Android or desktop. '
+      + 'On iPhone, use the free "Bluefy" browser.');
+    return;
+  }
+  try{
+    setStatus('Scanning…');
+    device = await navigator.bluetooth.requestDevice({
+      filters:[{namePrefix:'VBT'}], optionalServices:[SERVICE_UUID]
+    });
+    device.addEventListener('gattserverdisconnected', onDisconnect);
+    setStatus('Connecting…');
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SERVICE_UUID);
+    char = await svc.getCharacteristic(CHAR_UUID);
+    await char.startNotifications();
+    char.addEventListener('characteristicvaluechanged', onNotify);
+    setConnected(true);
+    toast('Connected');
+  }catch(e){
+    console.error(e); setStatus('Not connected');
+    if(e.name!=='NotFoundError') toast('Connection failed');
+  }
+}
+function disconnect(){ if(device&&device.gatt.connected) device.gatt.disconnect(); }
+function onDisconnect(){ setConnected(false); }
+function setConnected(on){
+  $('#dot').classList.toggle('on',on);
+  $('#btnConn').textContent = on?'Disconnect':'Connect';
+  $('#btnConn').classList.toggle('primary',!on);
+  setStatus(on?('Connected · '+(device?.name||'VBT-Sensor')):'Not connected');
+}
+function setStatus(t){ $('#status').textContent = t; }
+
+const dec = new TextDecoder();
+function onNotify(e){
+  let msg; try{ msg = JSON.parse(dec.decode(e.target.value)); }catch(_){ return; }
+  if(msg.type==='rep') onRep(msg);
+  else if(msg.type==='set') onSet(msg);
+}
+
+// ── Rep / set handling ────────────────────────────────────────────────────
+function onRep(m){
+  if(live.reps.length===0){               // first rep of a set: capture context
+    live.load = parseFloat($('#load').value)||0;
+    live.unit = $('#unit').value;
+    live.exercise = $('#exercise').value;
+  }
+  const r = {rep:m.rep, mean:+m.meanVel, peak:+m.peakVel, rom:+m.rom, dur:+m.dur};
+  live.reps.push(r);
+  live.bestMean = Math.max(live.bestMean, r.mean);
+  renderLive();
+}
+function onSet(m){
+  if(live.reps.length===0) return;
+  const best = live.bestMean;
+  const rec = {
+    ts: Date.now(),
+    exercise: live.exercise,
+    load: live.load, unit: live.unit,
+    reps: live.reps.length,
+    maxMean: +best.toFixed(3),
+    avgMean: +m.avgMeanVel, avgPeak: +m.avgPeakVel,
+    velLoss: +m.velLoss, rpe: +m.rpe,
+    duration: +m.duration,
+  };
+  store.data.sets.unshift(rec);
+  save();
+  toast(`Set logged · ${rec.reps} reps @ ${rec.load}${rec.unit}`);
+  clearLive();
+  renderHistory(); renderProfile();
+}
+function clearLive(){ live = {reps:[], bestMean:0}; renderLive(); }
+
+// ── Renders ───────────────────────────────────────────────────────────────
+function renderLive(){
+  const reps = live.reps, last = reps[reps.length-1];
+  $('#lvReps').textContent = reps.length;
+  $('#lvMean').textContent = last? last.mean.toFixed(2):'–';
+  $('#lvPeak').textContent = last? last.peak.toFixed(2):'–';
+  let loss = (live.bestMean>0 && last)? (live.bestMean-last.mean)/live.bestMean*100:0;
+  loss = Math.max(0,loss);
+  const el = $('#lvLoss');
+  el.textContent = last? loss.toFixed(0)+'%':'–';
+  el.style.color = loss>20?'var(--bad)':loss>10?'var(--warn)':'var(--good)';
+
+  const tb = $('#repTable tbody'); tb.innerHTML='';
+  reps.forEach(r=>{
+    tb.insertAdjacentHTML('beforeend',
+      `<tr><td>${r.rep}</td><td>${r.mean.toFixed(2)}</td><td>${r.peak.toFixed(2)}</td>`+
+      `<td>${r.rom.toFixed(2)}m</td><td>${r.dur.toFixed(2)}s</td></tr>`);
+  });
+  $('#repEmpty').style.display = reps.length?'none':'block';
+}
+
+function setsFor(ex){ return store.data.sets.filter(s=>s.exercise===ex); }
+
+function renderHistory(){
+  const list=$('#historyList'); list.innerHTML='';
+  const sets=store.data.sets;
+  $('#histEmpty').style.display = sets.length?'none':'block';
+  sets.slice(0,60).forEach((s,i)=>{
+    const d=new Date(s.ts);
+    const when=d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+
+      d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+    const rpeCol = s.rpe>=9?'var(--bad)':s.rpe>=8?'var(--warn)':'var(--good)';
+    list.insertAdjacentHTML('beforeend',
+      `<div class="row" style="justify-content:space-between;padding:11px 2px;border-bottom:1px solid var(--line)">
+        <div><b>${s.exercise}</b> · ${s.load}${s.unit} × ${s.reps}
+          <div class="muted" style="font-size:11px">${when}</div></div>
+        <div style="text-align:right">
+          <div>${s.maxMean.toFixed(2)} <span class="muted" style="font-size:11px">m/s best</span></div>
+          <div style="font-size:11px"><span class="muted">loss ${s.velLoss}%</span> ·
+            <span style="color:${rpeCol}">RPE ${s.rpe}</span></div>
+        </div>
+      </div>`);
+  });
+}
+
+// Linear regression of meanVel (y) vs load (x): y = a + b·x
+function regress(pts){
+  const n=pts.length; if(n<2) return null;
+  let sx=0,sy=0,sxx=0,sxy=0,syy=0;
+  pts.forEach(p=>{sx+=p.x;sy+=p.y;sxx+=p.x*p.x;sxy+=p.x*p.y;syy+=p.y*p.y;});
+  const d=n*sxx-sx*sx; if(Math.abs(d)<1e-9) return null;
+  const b=(n*sxy-sx*sy)/d, a=(sy-b*sx)/n;
+  const ssTot=syy-sy*sy/n, ssRes=pts.reduce((s,p)=>{const e=p.y-(a+b*p.x);return s+e*e;},0);
+  const r2 = ssTot>1e-9 ? 1-ssRes/ssTot : 0;
+  return {a,b,r2,n};
+}
+
+function profilePoints(ex){
+  // one point per set: load vs the set's fastest (best) mean velocity
+  return setsFor(ex).filter(s=>s.load>0 && s.maxMean>0)
+    .map(s=>({x:s.load, y:s.maxMean, unit:s.unit}));
+}
+
+function renderProfile(){
+  const ex=$('#pExercise').value;
+  const mvt=parseFloat($('#mvt').value)|| (store.data.exercises[ex]?.mvt) || 0.3;
+  const pts=profilePoints(ex);
+  const fit=regress(pts);
+  drawChart(pts,fit,mvt);
+
+  const unit = pts[0]?.unit || 'kg';
+  if(fit && fit.b<0){
+    const oneRM=(mvt-fit.a)/fit.b;
+    $('#e1rm').textContent = oneRM>0? oneRM.toFixed(1):'–';
+    $('#e1rmUnit').textContent = unit;
+    $('#e1rmHint').textContent =
+      `Extrapolated to ${mvt.toFixed(2)} m/s · ${fit.n} loads · fit R²=${fit.r2.toFixed(2)}`
+      + (fit.r2<0.8?' (low — log more varied loads)':'');
+    $('#lvpHint').textContent =
+      `velocity = ${fit.a.toFixed(2)} − ${(-fit.b).toFixed(4)}·load`;
+    updateTargetLoad(fit,unit);
+  }else{
+    $('#e1rm').textContent='–'; $('#e1rmUnit').textContent='';
+    $('#e1rmHint').textContent='Log sets at ≥2 different loads (ideally 3–4 spread out) to fit a profile.';
+    $('#lvpHint').textContent = pts.length? '' : 'No data for this exercise yet.';
+    $('#targetLoad').textContent='–';
+  }
+}
+
+function updateTargetLoad(fit,unit){
+  const tv=parseFloat($('#targetVel').value);
+  if(fit && fit.b<0 && tv>0){
+    const load=(tv-fit.a)/fit.b;
+    $('#targetLoad').textContent = load>0? load.toFixed(1)+' '+unit : '–';
+  } else $('#targetLoad').textContent='–';
+}
+
+// ── Canvas chart ──────────────────────────────────────────────────────────
+function drawChart(pts,fit,mvt){
+  const c=$('#chart'), ctx=c.getContext('2d');
+  const W=c.width,H=c.height,P=40;
+  ctx.clearRect(0,0,W,H);
+  const css=getComputedStyle(document.documentElement);
+  const ACC=css.getPropertyValue('--accent').trim(),
+        DIM=css.getPropertyValue('--dim').trim(),
+        LINE=css.getPropertyValue('--line').trim();
+
+  // ranges
+  const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y);
+  let xmin=0, xmax=Math.max(10,...xs)*1.15;
+  let ymax=Math.max(0.6,...ys)*1.1, ymin=0;
+  if(fit && fit.b<0){ const oneRM=(mvt-fit.a)/fit.b; if(oneRM>0) xmax=Math.max(xmax,oneRM*1.05); }
+  const X=x=>P+(x-xmin)/(xmax-xmin)*(W-P-12);
+  const Y=y=>H-P-(y-ymin)/(ymax-ymin)*(H-P-16);
+
+  // grid + axes
+  ctx.strokeStyle=LINE; ctx.fillStyle=DIM; ctx.lineWidth=1;
+  ctx.font='12px sans-serif';
+  for(let i=0;i<=4;i++){
+    const gy=ymin+(ymax-ymin)*i/4, py=Y(gy);
+    ctx.beginPath();ctx.moveTo(P,py);ctx.lineTo(W-12,py);ctx.stroke();
+    ctx.fillText(gy.toFixed(2),4,py+4);
+  }
+  ctx.fillText('load →',W-60,H-12);
+  ctx.fillText('m/s',6,16);
+
+  // MVT line
+  ctx.strokeStyle=DIM; ctx.setLineDash([4,4]);
+  ctx.beginPath();ctx.moveTo(P,Y(mvt));ctx.lineTo(W-12,Y(mvt));ctx.stroke();
+  ctx.setLineDash([]); ctx.fillStyle=DIM;
+  ctx.fillText('MVT '+mvt.toFixed(2),P+6,Y(mvt)-6);
+
+  // regression line + 1RM marker
+  if(fit){
+    ctx.strokeStyle=ACC; ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(X(xmin),Y(fit.a+fit.b*xmin));
+    ctx.lineTo(X(xmax),Y(fit.a+fit.b*xmax));ctx.stroke();
+    if(fit.b<0){
+      const oneRM=(mvt-fit.a)/fit.b;
+      if(oneRM>0){
+        ctx.fillStyle=ACC;
+        ctx.beginPath();ctx.arc(X(oneRM),Y(mvt),5,0,7);ctx.fill();
+        ctx.fillText('1RM≈'+oneRM.toFixed(0),X(oneRM)-18,Y(mvt)+20);
+      }
+    }
+  }
+  // points
+  ctx.fillStyle='#fff';
+  pts.forEach(p=>{ctx.beginPath();ctx.arc(X(p.x),Y(p.y),4.5,0,7);ctx.fill();});
+}
+
+// ── Exercise selectors ─────────────────────────────────────────────────────
+function fillExercises(){
+  const names=Object.keys(store.data.exercises);
+  ['#exercise','#pExercise'].forEach(sel=>{
+    const el=$(sel), cur=el.value;
+    el.innerHTML=names.map(n=>`<option>${n}</option>`).join('');
+    if(cur && names.includes(cur)) el.value=cur;
+  });
+}
+
+// ── History export / wipe ──────────────────────────────────────────────────
+function exportCSV(){
+  const h=['timestamp','exercise','load','unit','reps','bestMean','avgMean','avgPeak','velLoss','rpe','duration_s'];
+  const rows=store.data.sets.map(s=>[new Date(s.ts).toISOString(),s.exercise,s.load,s.unit,
+    s.reps,s.maxMean,s.avgMean,s.avgPeak,s.velLoss,s.rpe,s.duration].join(','));
+  const blob=new Blob([h.join(',')+'\n'+rows.join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download='vbt_sets.csv'; a.click();
+}
+
+// ── UI wiring ──────────────────────────────────────────────────────────────
+$('#btnConn').onclick=()=> device&&device.gatt.connected ? disconnect() : connect();
+$('#btnClear').onclick=clearLive;
+$('#btnExport').onclick=exportCSV;
+$('#btnWipe').onclick=()=>{ if(confirm('Erase all logged sets and profiles?')){
+  localStorage.removeItem('vbt_data'); store.data=load(); fillExercises();
+  renderHistory(); renderProfile(); clearLive(); toast('Erased'); } };
+
+$('#pExercise').onchange=()=>{
+  $('#mvt').value=(store.data.exercises[$('#pExercise').value]?.mvt ?? 0.3);
+  renderProfile();
+};
+$('#mvt').oninput=()=>{
+  const ex=$('#pExercise').value;
+  store.data.exercises[ex] = store.data.exercises[ex]||{};
+  store.data.exercises[ex].mvt=parseFloat($('#mvt').value)||0.3; save(); renderProfile();
+};
+$('#targetVel').oninput=renderProfile;
+
+$$('nav button').forEach(b=>b.onclick=()=>{
+  $$('nav button').forEach(x=>x.classList.remove('active'));
+  $$('.tab').forEach(t=>t.classList.remove('active'));
+  b.classList.add('active');
+  $('#tab-'+b.dataset.tab).classList.add('active');
+  if(b.dataset.tab==='profile') renderProfile();
+  if(b.dataset.tab==='history') renderHistory();
+});
+
+let toastT;
+function toast(t){ const el=$('#toast'); el.textContent=t; el.classList.add('show');
+  clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove('show'),1900); }
+
+// init
+fillExercises();
+$('#mvt').value=(store.data.exercises[$('#pExercise').value]?.mvt ?? 0.3);
+renderLive(); renderHistory(); renderProfile();
+
+if('serviceWorker' in navigator)
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
